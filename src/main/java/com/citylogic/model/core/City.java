@@ -5,6 +5,7 @@ import java.util.ArrayList;
 
 import com.citylogic.model.core.services.EnergyCoverageManager;
 import com.citylogic.model.observer.Observer;
+import com.citylogic.model.core.buildings.Road;
 
 public class City {
     private String name;
@@ -40,6 +41,9 @@ public class City {
     public CityState getCityState(){
         return state;
     }
+    public EnergyCoverageManager getEnergyCoverageManager() {
+        return manager;
+    }
 
     //costruttori
     public City(){
@@ -74,7 +78,15 @@ public class City {
                                     double income)
     {   
         //aggiornamento della copia di CityState
-        CityState stateUpdate = new CityState(population, happiness, pollution, energy, income);
+        CityState stateUpdate = new CityState(
+                population,
+                happiness,
+                pollution,
+                energy,
+                income,
+                state.getPowerSupply(),
+                state.getPowerDemand()
+        );
 
         //aggiornamento del budget
         if(income < 0)
@@ -127,9 +139,59 @@ public class City {
 
         grid.placeBuilding(building, x, y);
 
-        manager.updateCoverage(grid);
+        manager.updateCoverage(grid, state);
 
         notifyObservers();
+    }
+
+    public void constructBuilding(Building building, int x, int y) {
+        if (building == null) {
+            throw new IllegalArgumentException("Building cannot be null");
+        }
+
+        if (!grid.isInside(x, y)) {
+            throw new IllegalArgumentException(
+                    "Coordinate (" + x + ", " + y + ") fuori dalla griglia");
+        }
+
+        Cell target = grid.getCell(x, y);
+        if (target.isOccupied()) {
+            throw new IllegalStateException(
+                    "La cella (" + x + ", " + y + ") è già occupata");
+        }
+
+        if (building instanceof Road && !grid.canBuildRoad(x, y)) {
+            if (!grid.hasAnyRoad()) {
+                throw new IllegalStateException(
+                        "La prima strada deve essere posizionata sul bordo esterno della griglia");
+            }
+            throw new IllegalStateException(
+                    "Ogni nuova strada deve essere adiacente a una strada esistente");
+        }
+
+        if (!(building instanceof Road) && !grid.hasAdjacentRoad(x, y)) {
+            throw new IllegalStateException(
+                    "Ogni edificio deve essere adiacente ortogonalmente ad almeno una strada");
+        }
+
+        if (!grid.canBuild(building, x, y)) {
+            throw new IllegalStateException(
+                    "Costruzione non consentita nella cella (" + x + ", " + y + ")");
+        }
+
+        double cost = building.getCost();
+        if (budget < cost) {
+            throw new IllegalStateException(
+                    "Fondi insufficienti: richiesti " + (int) cost
+                    + " crediti, disponibili " + (int) budget + " crediti");
+        }
+        if (EnergyCoverageManager.requiresPower(building) && !manager.canSupply(grid, building, x, y)) {
+            throw new IllegalStateException(
+                    "Copertura energetica o capacità della centrale elettrica insufficiente per la cella (" + x + ", " + y + ")");
+        }
+
+        spend(cost);
+        placeBuilding(building, x, y);
     }
 
     public Building removeBuilding(int x, int y) {
@@ -141,7 +203,7 @@ public class City {
 
         grid.removeBuilding(building, x, y);
 
-        manager.updateCoverage(grid);
+        manager.updateCoverage(grid, state);
 
         notifyObservers();
 

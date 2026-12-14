@@ -1,11 +1,19 @@
 package com.citylogic.controller;
-import com.citylogic.model.GameController;
-import com.citylogic.model.core.City;
-import com.citylogic.model.observer.Observer;
-import com.citylogic.model.core.CityGrid;
-import com.citylogic.model.core.Building;
-import com.citylogic.model.core.buildings.House;
 
+import com.citylogic.model.GameController;
+import com.citylogic.model.core.Building;
+import com.citylogic.model.core.City;
+import com.citylogic.model.core.CityGrid;
+import com.citylogic.model.core.buildings.House;
+import com.citylogic.model.core.buildings.FactoryBuilding;
+import com.citylogic.model.core.buildings.Park;
+import com.citylogic.model.core.buildings.PowerPlant;
+import com.citylogic.model.core.buildings.Road;
+import com.citylogic.model.core.buildings.Shop;
+import com.citylogic.model.infrastructure.BuildingType;
+import com.citylogic.model.observer.Observer;
+
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.geometry.Bounds;
@@ -15,6 +23,7 @@ import javafx.scene.Scene;
 import javafx.scene.chart.LineChart;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Label;
+import javafx.scene.control.Toggle;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.input.KeyCode;
@@ -29,7 +38,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.shape.Rectangle;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
-import javafx.application.Platform;
+
 
 import java.io.IOException;
 import java.util.Objects;
@@ -63,13 +72,10 @@ public class GameViewController implements Observer {
 
     /** Quanti pixel di mappa devono restare sempre visibili durante lo spostamento. */
     private static final double MIN_VISIBLE = 60;
-    /**
-     * Edifici mostrati nel menù di costruzione.
-     * TODO: sostituire con i valori dell'enum BuildingType del model quando sarà completo.
-     */
-    private static final String[] BUILDING_NAMES = {
-            "Casa", "Fabbrica", "Negozio", "Centrale elettrica", "Parco", "Strada"
-    };
+
+    /** Testo guida mostrato nel menù di costruzione quando nessun edificio è selezionato. */
+    private static final String DEFAULT_BUILD_HINT =
+            "Seleziona un edificio, poi clicca una casella.";
 
     // ----- Barra degli status -----
     // Controller della dashboard inclusa con <fx:include fx:id="statusDashboard">:
@@ -99,6 +105,9 @@ public class GameViewController implements Observer {
 
     /** Casella evidenziata dall'ultimo clic (null se nessuna). */
     private Pane selectedCell;
+    /** Casella evidenziata per un errore di costruzione (null se nessuna). */
+    private Pane errorCell;
+
 
     /** Ultima posizione del mouse durante lo spostamento della mappa. */
     private double panLastX;
@@ -108,7 +117,7 @@ public class GameViewController implements Observer {
     private boolean panning;
 
     private GameController gameController;
-    
+
     /*Chiamato dal MainMenuController per collegare il gameController e un observer alla classe*/
     public void setGameController(GameController gameController) {
         if (gameController == null) {
@@ -144,9 +153,13 @@ public class GameViewController implements Observer {
     }
 
     /**
-    * Aggiorna la rappresentazione grafica della griglia in base allo stato
-    * corrente della città, evidenziando le case in base alla loro copertura energetica.
-    */
+     * Aggiorna la rappresentazione grafica della griglia in base allo stato
+     * corrente della città, evidenziando le case in base alla loro copertura energetica.
+     */
+    /**
+     * Aggiorna la rappresentazione grafica della griglia leggendo esclusivamente
+     * lo stato corrente delle celle dal Model (CityGrid).
+     */
     private void refreshGrid(City city) {
         CityGrid modelGrid = city.getCityGrid();
 
@@ -158,7 +171,12 @@ public class GameViewController implements Observer {
                 visualCell.getStyleClass().removeAll(
                         "house",
                         "house-powered",
-                        "house-unpowered"
+                        "house-unpowered",
+                        "factory",
+                        "shop",
+                        "power-plant",
+                        "park",
+                        "road"
                 );
 
                 if (x >= modelGrid.getWidth()
@@ -167,18 +185,37 @@ public class GameViewController implements Observer {
                 }
 
                 Building building = modelGrid.getCell(x, y).getBuilding();
-
-                if (building instanceof House house) {
-                    visualCell.getStyleClass().add("house");
-
-                    visualCell.getStyleClass().add(
-                            house.hasEnergy()
-                                    ? "house-powered"
-                                    : "house-unpowered"
-                    );
-                }
+                applyBuildingStyle(visualCell, building);
             }
         }
+    }
+
+    private void applyBuildingStyle(Pane visualCell, Building building) {
+        if (building == null) {
+            visualCell.requestLayout();
+            return;
+        }
+
+        if (building instanceof House house) {
+            visualCell.getStyleClass().add("house");
+            visualCell.getStyleClass().add(
+                    house.hasEnergy()
+                            ? "house-powered"
+                            : "house-unpowered"
+            );
+        } else if (building instanceof FactoryBuilding) {
+            visualCell.getStyleClass().add("factory");
+        } else if (building instanceof Shop) {
+            visualCell.getStyleClass().add("shop");
+        } else if (building instanceof PowerPlant) {
+            visualCell.getStyleClass().add("power-plant");
+        } else if (building instanceof Park) {
+            visualCell.getStyleClass().add("park");
+        } else if (building instanceof Road) {
+            visualCell.getStyleClass().add("road");
+        }
+
+        visualCell.requestLayout();
     }
 
     /** Chiamato automaticamente da JavaFX dopo aver caricato l'FXML. */
@@ -202,6 +239,9 @@ public class GameViewController implements Observer {
                     if (event.getCode() == KeyCode.F11) {
                         Stage stage = (Stage) scene.getWindow();
                         stage.setFullScreen(!stage.isFullScreen());
+                        event.consume();
+                    } else if (event.getCode() == KeyCode.ESCAPE) {
+                        clearBuildingSelection();
                         event.consume();
                     }
                 });
@@ -372,40 +412,117 @@ public class GameViewController implements Observer {
         cityGrid.setTranslateY(Math.clamp(cityGrid.getTranslateY(), -maxY, maxY));
     }
 
-    /** Gestisce il clic su una casella: per ora la evidenzia soltanto. */
+    /** Gestisce il clic su una casella: la evidenzia e delega la costruzione al GameController. */
     private void onCellClicked(int x, int y) {
-        if (selectedCell != null) {
-            selectedCell.getStyleClass().remove("selected");
-        }
-        selectedCell = cells[x][y];
-        selectedCell.getStyleClass().add("selected");
+     clearErrorFeedback();
 
-        ToggleButton chosen = (ToggleButton) buildingGroup.getSelectedToggle();
-        if (chosen != null) {
-            // TODO: gameController.buildBuilding(tipo, x, y) e ridisegnare la casella
-            buildHint.setText(chosen.getText() + " → casella (" + x + ", " + y + "): "
-                    + "costruzione non ancora collegata al model.");
-        }
-    }
+     if (selectedCell != null) {
+         selectedCell.getStyleClass().remove("selected");
+     }
+     selectedCell = cells[x][y];
+     selectedCell.getStyleClass().add("selected");
+
+     BuildingType selectedType = getSelectedBuildingType();
+     if (selectedType == null) {
+         return;
+     }
+
+     if (gameController == null) {
+         showBuildError("Partita non inizializzata.", cells[x][y]);
+         return;
+     }
+
+     try {
+         gameController.buildBuilding(selectedType, x, y);
+         buildHint.setText(getDisplayName(selectedType) + " → casella (" + x + ", " + y + ")");
+     } catch (RuntimeException e) {
+         showBuildError(e.getMessage(), cells[x][y]);
+     }
+ }
+
+ private void showBuildError(String message, Pane cell) {
+     if (!buildHint.getStyleClass().contains("hint-error")) {
+         buildHint.getStyleClass().add("hint-error");
+     }
+     buildHint.setText(message);
+
+     if (cell != null) {
+         errorCell = cell;
+         if (!errorCell.getStyleClass().contains("cell-error")) {
+             errorCell.getStyleClass().add("cell-error");
+         }
+     }
+ }
+
+ private void clearErrorFeedback() {
+     buildHint.getStyleClass().remove("hint-error");
+     if (errorCell != null) {
+         errorCell.getStyleClass().remove("cell-error");
+         errorCell = null;
+     }
+ }
 
     // =====================================================================
     // Menù di costruzione e grafici
     // =====================================================================
 
-    /** Crea un pulsante per ogni tipo di edificio nel menù di costruzione. */
+    /** Crea un pulsante per ogni tipo di edificio/infrastruttura nel menù di costruzione. */
     private void createBuildingButtons() {
-        for (String name : BUILDING_NAMES) {
-            ToggleButton button = new ToggleButton(name);
+        buildingButtons.getChildren().clear();
+
+        for (BuildingType type : BuildingType.values()) {
+            ToggleButton button = new ToggleButton(getDisplayName(type));
+            button.setUserData(type);
             button.setToggleGroup(buildingGroup);
             button.getStyleClass().add("building-button");
             buildingButtons.getChildren().add(button);
         }
+
+        buildingGroup.selectedToggleProperty().addListener((obs, oldToggle, newToggle) -> {
+            clearErrorFeedback();
+            BuildingType type = getSelectedBuildingType();
+            if (type != null) {
+                buildHint.setText("Selezionato: " + getDisplayName(type) + ". Clicca una casella.");
+            } else {
+                buildHint.setText(DEFAULT_BUILD_HINT);
+            }
+        });
+    }
+
+    private String getDisplayName(BuildingType type) {
+        return switch (type) {
+            case HOUSE -> "Casa";
+            case FACTORY -> "Fabbrica";
+            case SHOP -> "Negozio";
+            case POWER_PLANT -> "Centrale elettrica";
+            case PARK -> "Parco";
+            case ROAD -> "Strada";
+        };
+    }
+
+    /** Restituisce il BuildingType selezionato nel menu di costruzione (null se nessuno). */
+    public BuildingType getSelectedBuildingType() {
+        Toggle selected = buildingGroup.getSelectedToggle();
+        if (selected != null && selected.getUserData() instanceof BuildingType type) {
+            return type;
+        }
+        return null;
+    }
+
+    /** Annulla la selezione attiva nel menu di costruzione. */
+    public void clearBuildingSelection() {
+        clearErrorFeedback();
+        buildingGroup.selectToggle(null);
     }
 
     /** Pulsante "Costruisci": apre/chiude il relativo menù. */
     @FXML
     private void onToggleBuildMenu() {
-        showPanel(buildToggle.isSelected() ? buildPanel : null);
+        boolean open = buildToggle.isSelected();
+        showPanel(open ? buildPanel : null);
+        if (!open) {
+            clearBuildingSelection();
+        }
     }
 
     /** Pulsante "Grafici": apre/chiude il relativo menù. */
@@ -490,8 +607,8 @@ public class GameViewController implements Observer {
                     "The number of ticks cannot be negative");
         }
 
-         if (n == 0) {
-        return;
+        if (n == 0) {
+            return;
         }
 
         // Disabilita temporaneamente tutti i controlli della schermata.
