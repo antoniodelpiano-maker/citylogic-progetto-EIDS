@@ -146,6 +146,11 @@ public class City {
 
         manager.updateCoverage(grid, state);
 
+        String message = "Costruzione: " + building.getClass().getSimpleName()
+                + " (" + building.getId() + ") in (" + x + ", " + y + ")";
+
+        gameLog.add(new GameEvent(tick, EventCategory.CONSTRUCTION, message));
+
         notifyObservers();
     }
 
@@ -209,6 +214,11 @@ public class City {
         grid.removeBuilding(building, x, y);
 
         manager.updateCoverage(grid, state);
+
+        String message = "Demolizione: " + building.getClass().getSimpleName()
+                + " (" + building.getId() + ") in (" + x + ", " + y + ")";
+
+        gameLog.add(new GameEvent(tick, EventCategory.CONSTRUCTION, message));
 
         notifyObservers();
 
