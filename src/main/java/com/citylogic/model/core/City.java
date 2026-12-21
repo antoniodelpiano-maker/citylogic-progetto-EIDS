@@ -51,15 +51,44 @@ public class City {
     }
 
     //costruttori
-    public City(){
+    public City() {
         name = "DEFAULT";
         budget = 0;
         tick = 0;
-        policies = null;
+        policies = new PolicyManager();
         grid = new CityGrid();
         state = new CityState();
         observerList = new ArrayList<Observer>();
         manager = new EnergyCoverageManager();
+    }
+
+        public void setPolicy(PolicyStrategy policy) {
+            if (policy == null) {
+                throw new IllegalArgumentException("Policy cannot be null");
+            }
+
+            PolicyStrategy previousPolicy = policies.getPolicy();
+
+            policy.apply(this);
+            policies.setPolicy(policy);
+
+            String policyName = policy.getClass().getSimpleName();
+            String message;
+
+            if (previousPolicy == null) {
+                message = "Policy attivata: " + policyName;
+            } else if (previousPolicy.getClass() == policy.getClass()) {
+                message = "Policy applicata: " + policyName;
+            } else {
+                message = "Policy modificata: "
+                        + previousPolicy.getClass().getSimpleName()
+                        + " -> " + policyName;
+            }
+
+            gameLog.add(new GameEvent(tick, EventCategory.POLICY, message));
+
+            notifyObservers();
+
     }
     
     //metodi specifici di City
