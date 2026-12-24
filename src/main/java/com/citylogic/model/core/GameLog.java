@@ -26,4 +26,22 @@ public class GameLog {
     public List<GameEvent> getEvents() {
         return List.copyOf(events);
     }
+
+    public void restoreEvents(List<GameEvent> savedEvents) {
+
+        if (savedEvents == null) {
+            throw new IllegalArgumentException(
+                    "Saved events cannot be null"
+            );
+        }
+
+        GameLog restoredLog = new GameLog();
+
+        for (GameEvent event : savedEvents) {
+            restoredLog.add(event);
+        }
+
+        events.clear();
+        events.addAll(restoredLog.getEvents());
+    }
 }

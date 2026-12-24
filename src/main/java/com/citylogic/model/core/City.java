@@ -35,6 +35,36 @@ public class City {
         return gameLog.getEvents();
     }
 
+    public void restoreEvents(List<GameEvent> savedEvents) {
+
+        if (savedEvents == null) {
+            throw new IllegalArgumentException(
+                    "Saved events cannot be null"
+            );
+        }
+
+        List<GameEvent> snapshot = new ArrayList<>(savedEvents);
+
+        for (GameEvent event : snapshot) {
+
+            if (event == null) {
+                throw new IllegalArgumentException(
+                        "Event cannot be null"
+                );
+            }
+
+            if (event.tick() > tick) {
+                throw new IllegalArgumentException(
+                        "Event tick exceeds city tick"
+                );
+            }
+        }
+
+        gameLog.restoreEvents(snapshot);
+
+        notifyObservers();
+    }
+
     public PolicyManager getPolicyManager(){
         return policies;
     }
