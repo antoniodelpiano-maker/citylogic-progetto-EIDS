@@ -111,6 +111,14 @@ public class City {
         //aggiornamento dei tick
         this.tick++;
 
+        historyLog.add(new MetricSnapshot(
+                this.tick,
+                this.budget,
+                this.state.getPopulation(),
+                this.state.getHappiness(),
+                this.state.getPollution()
+        ));
+
         //aggiornamento degli observer
         this.notifyObservers();     //DA AGGIUSTARE SE GLI OBSERVER POSSONO LANCIARE ECCEZIONI
     }
