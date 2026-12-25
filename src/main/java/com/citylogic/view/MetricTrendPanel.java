@@ -15,10 +15,15 @@ import javax.swing.JPanel;
 import java.awt.BorderLayout;
 import java.util.List;
 
-public class MetricTrendPanel extends JPanel {
+import com.citylogic.model.core.City;
+import com.citylogic.model.observer.Observer;
+import javax.swing.SwingUtilities;
+
+public class MetricTrendPanel extends JPanel implements Observer {
 
     private final TrendMetric metric;
     private final XYSeries series;
+    private List<MetricSnapshot> displayedHistory = List.of();
 
     public MetricTrendPanel(TrendMetric metric) {
 
@@ -64,13 +69,57 @@ public class MetricTrendPanel extends JPanel {
 
     public void setHistory(List<MetricSnapshot> history) {
 
-        series.clear();
+        List<MetricSnapshot> snapshot = List.copyOf(history);
 
-        for (MetricSnapshot snapshot : history) {
-            series.add(
-                    snapshot.tick(),
-                    metric.getValue(snapshot)
+        if (SwingUtilities.isEventDispatchThread()) {
+            refreshHistory(snapshot);
+        } else {
+            SwingUtilities.invokeLater(
+                    () -> refreshHistory(snapshot)
             );
         }
+    }
+
+    private void refreshHistory(List<MetricSnapshot> history) {
+
+        if (displayedHistory.equals(history)) {
+            return;
+        }
+
+        int start = displayedHistory.size();
+
+        series.setNotify(false);
+
+        try {
+
+            // Se lo storico è cambiato, ricostruisce il grafico.
+            if (history.size() < start ||
+                    !history.subList(0, start).equals(displayedHistory)) {
+
+                series.clear();
+                start = 0;
+            }
+
+            // Aggiunge soltanto i nuovi punti.
+            for (int i = start; i < history.size(); i++) {
+
+                MetricSnapshot snapshot = history.get(i);
+
+                series.add(
+                        snapshot.tick(),
+                        metric.getValue(snapshot)
+                );
+            }
+
+            displayedHistory = history;
+
+        } finally {
+            series.setNotify(true);
+        }
+    }
+
+    @Override
+    public void update(City city) {
+        setHistory(city.getMetricHistory());
     }
 }

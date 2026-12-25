@@ -2,9 +2,12 @@ package com.citylogic.view;
 
 import com.citylogic.model.core.City;
 
-import javax.swing.JFrame;
-import javax.swing.JTabbedPane;
-import javax.swing.SwingUtilities;
+import javax.swing.*;
+import java.awt.GridLayout;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.util.ArrayList;
+import java.util.List;
 
 public class MetricTrendPreview {
 
@@ -14,35 +17,99 @@ public class MetricTrendPreview {
 
             City city = new City();
 
-            city.applyTickResults(20, 50, 10, 0, 1000);
-            city.applyTickResults(35, 55, 15, 0, 150);
-            city.applyTickResults(45, 48, 25, 0, -50);
-            city.applyTickResults(60, 65, 20, 0, 200);
-            city.applyTickResults(75, 58, 30, 0, -100);
-            city.applyTickResults(90, 72, 22, 0, 300);
+            advanceTick(city);
+            advanceTick(city);
+            advanceTick(city);
 
-            JTabbedPane tabs = new JTabbedPane();
+            JFrame frame = new JFrame("CityLogic - Simulazione");
 
-            for (TrendMetric metric : TrendMetric.values()) {
+            JLabel tickLabel = new JLabel("Tick: " + city.getTick());
 
-                MetricTrendPanel panel =
-                        new MetricTrendPanel(metric);
+            JButton nextTick = new JButton("Avanza Tick");
+            JButton openCharts = new JButton("Apri grafici");
 
-                panel.setHistory(city.getMetricHistory());
+            nextTick.addActionListener(event -> {
+                advanceTick(city);
+                tickLabel.setText("Tick: " + city.getTick());
+            });
 
-                tabs.addTab(metric.getLabel(), panel);
-            }
-
-            JFrame frame = new JFrame("CityLogic - Trend");
-
-            frame.setDefaultCloseOperation(
-                    JFrame.DISPOSE_ON_CLOSE
+            openCharts.addActionListener(event ->
+                    showCharts(city, frame, openCharts)
             );
 
-            frame.add(tabs);
-            frame.setSize(800, 500);
-            frame.setLocationRelativeTo(null);
+            JPanel controls = new JPanel(new GridLayout(3, 1));
+
+            controls.add(tickLabel);
+            controls.add(nextTick);
+            controls.add(openCharts);
+
+            frame.add(controls);
+            frame.setSize(250, 150);
+            frame.setLocation(30, 60);
+            frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
             frame.setVisible(true);
         });
+    }
+
+    private static void advanceTick(City city) {
+
+        int tick = city.getTick() + 1;
+
+        city.applyTickResults(
+                20 + tick * 10,
+                50 + (tick % 5) * 5,
+                10 + (tick % 4) * 4,
+                0,
+                tick % 3 == 0 ? -50 : 150
+        );
+    }
+
+    private static void showCharts(
+            City city, JFrame owner, JButton openCharts) {
+
+        JDialog dialog = new JDialog(
+                owner, "CityLogic - Trend", false
+        );
+
+        JTabbedPane tabs = new JTabbedPane();
+
+        List<MetricTrendPanel> panels = new ArrayList<>();
+
+        for (TrendMetric metric : TrendMetric.values()) {
+
+            MetricTrendPanel panel = new MetricTrendPanel(metric);
+
+            panel.update(city);
+            city.addObserver(panel);
+
+            panels.add(panel);
+            tabs.addTab(metric.getLabel(), panel);
+        }
+
+        dialog.addWindowListener(new WindowAdapter() {
+
+            @Override
+            public void windowClosed(WindowEvent event) {
+
+                for (MetricTrendPanel panel : panels) {
+                    city.removeObserver(panel);
+                }
+
+                openCharts.setEnabled(true);
+            }
+        });
+
+        openCharts.setEnabled(false);
+
+        dialog.add(tabs);
+        dialog.setSize(800, 500);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+
+        dialog.setLocation(
+                owner.getX() + owner.getWidth() + 10,
+                owner.getY()
+        );
+
+        dialog.setVisible(true);
     }
 }
