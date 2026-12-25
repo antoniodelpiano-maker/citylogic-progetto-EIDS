@@ -32,4 +32,21 @@ public class HistoryLog {
     public List<MetricSnapshot> getSnapshots() {
         return List.copyOf(snapshots);
     }
+
+    public void restoreSnapshots(List<MetricSnapshot> savedSnapshots) {
+
+        if (savedSnapshots == null) {
+            throw new IllegalArgumentException(
+                    "Saved snapshots cannot be null");
+        }
+
+        HistoryLog restoredHistory = new HistoryLog();
+
+        for (MetricSnapshot snapshot : savedSnapshots) {
+            restoredHistory.add(snapshot);
+        }
+
+        snapshots.clear();
+        snapshots.addAll(restoredHistory.getSnapshots());
+    }
 }

@@ -35,6 +35,35 @@ public class City {
         return historyLog.getSnapshots();
     }
 
+    public void restoreMetricHistory(
+            List<MetricSnapshot> savedSnapshots) {
+
+        if (savedSnapshots == null) {
+            throw new IllegalArgumentException(
+                    "Saved snapshots cannot be null");
+        }
+
+        List<MetricSnapshot> snapshot =
+                new ArrayList<>(savedSnapshots);
+
+        for (MetricSnapshot metric : snapshot) {
+
+            if (metric == null) {
+                throw new IllegalArgumentException(
+                        "Snapshot cannot be null");
+            }
+
+            if (metric.tick() > tick) {
+                throw new IllegalArgumentException(
+                        "Snapshot tick exceeds city tick");
+            }
+        }
+
+        historyLog.restoreSnapshots(snapshot);
+
+        notifyObservers();
+    }
+
     public PolicyManager getPolicyManager(){
         return policies;
     }
